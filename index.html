@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#123b34">
+  <meta name="robots" content="noindex, nofollow">
+  <title>学力テスト管理</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #e8f0ed; color: #182e2c; font: 16px system-ui, sans-serif; }
+    main { display: grid; place-items: center; box-sizing: border-box; height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+    canvas { display: block; width: 100%; max-width: 600px; height: 100%; min-height: 0; touch-action: none; grid-area: 1 / 1; }
+    #status { z-index: 1; grid-area: 1 / 1; background: #f4f8f6; border-radius: 12px; padding: 12px 16px; margin: 16px; }
+  </style>
+</head>
+<body>
+  <main>
+    <canvas id="admin" aria-label="学力テスト管理"></canvas>
+    <div id="status" role="status">学力テスト管理を読み込んでいます…</div>
+  </main>
+  <script src="Build/Web.loader.js"></script>
+  <script>
+    const status = document.getElementById("status");
+    const canvas = document.getElementById("admin");
+    const config = {
+      dataUrl: "Build/Web.data.unityweb",
+      frameworkUrl: "Build/Web.framework.js.unityweb",
+      codeUrl: "Build/Web.wasm.unityweb",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: "Test Admin",
+      productName: "学力テスト管理",
+      productVersion: "1.0",
+      devicePixelRatio: 1,
+      showBanner: (message, type) => { if (type === "error") {
+        status.hidden = false;
+        status.textContent = "画面を表示できませんでした。ブラウザーを再読み込みしてください。";
+        console.error(message);
+      }}
+    };
+    async function openAdmin() {
+      await createUnityInstance(canvas, config, progress => {
+        status.textContent = "学力テスト管理を読み込んでいます… " + Math.round(progress * 100) + "%";
+      });
+      status.hidden = true;
+      canvas.dataset.ready = "true";
+    }
+
+    openAdmin().catch(error => {
+      status.hidden = false;
+      status.textContent = "読み込みに失敗しました。ブラウザーを再読み込みしてください。";
+      console.error(error);
+    });
+  </script>
+</body>
+</html>
+
+
+
+
+
+
+
+
