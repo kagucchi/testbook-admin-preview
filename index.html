@@ -216,9 +216,9 @@
       ambitionSave.onclick = () => window.openTestAdminPhotoTool({
         title: "意気込み＆順位予想",
         filename: "ambitions.png",
-        ambitions: slots.map(slot => ({
-          name: people.get(slot.id)?.name,
-          icon: people.get(slot.id)?.icon,
+        ambitions: slots.filter(slot => people.has(slot.id)).map(slot => ({
+          name: people.get(slot.id).name,
+          icon: people.get(slot.id).icon,
           photo: slot.photo
         }))
       });
@@ -306,7 +306,7 @@
           const top = 205 + index * 840;
           block(margin, top, contentWidth, 805, "#ffffff");
           if (slot.avatar) avatar(slot.avatar, margin + 32, top + 22, 116);
-          text(slot.name || "？", margin + (slot.avatar ? 174 : 32), top + 80, 67, {weight:700, max:contentWidth - 206});
+          text(slot.name, margin + (slot.avatar ? 174 : 32), top + 80, 67, {weight:700, max:contentWidth - 206});
           if (slot.picture) contain(slot.picture, margin + 32, top + 158, contentWidth - 64, 615);
           else text("？", width / 2, top + 466, 135, {align:"center", weight:700});
         });
