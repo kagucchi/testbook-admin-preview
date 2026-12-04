@@ -17,6 +17,20 @@
     #photo-tool button, #photo-tool a, #photo-tool input { display: block; width: 100%; box-sizing: border-box; margin: 10px 0; padding: 10px; min-height: 44px; font: inherit; }
     #photo-tool a { background: #14604f; color: white; text-align: center; }
     #photo-tool [hidden] { display: none; }
+    #ambitions { box-sizing: border-box; position: fixed; inset: 0; margin: auto; width: min(100%, 600px); height: 100dvh; max-width: none; max-height: none; border: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); background: #eff5f2; color: #163d36; }
+    #ambitions::backdrop { background: #e8f0ed; }
+    .ambition-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; background: #123b34; color: white; padding: 10px 12px; }
+    .ambition-header h1 { width: 100%; margin: 0; font-size: clamp(22px, 7vw, 30px); text-align: center; }
+    .ambition-header button, .ambition-upload { min-height: 44px; border: 1px solid #9fc4b7; border-radius: 5px; background: white; color: #163d36; padding: 8px 12px; font: inherit; }
+    .ambition-card { margin: 12px; padding: 12px; background: white; border-radius: 8px; display: grid; gap: 8px; }
+    .ambition-person { position: relative; min-height: 50px; display: flex; align-items: center; gap: 10px; padding: 4px 8px; background: #eff5f2; border-radius: 6px; overflow-wrap: anywhere; }
+    .ambition-person select, .ambition-upload input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+    .ambition-person:focus-within, .ambition-upload:focus-within { outline: 2px solid #14604f; outline-offset: 2px; }
+    .ambition-avatar { width: 44px; height: 44px; object-fit: contain; background: #d8e8e2; flex: 0 0 44px; }
+    .ambition-picture { display: block; width: 100%; height: clamp(130px, 24dvh, 400px); object-fit: contain; background: #f4f8f6; }
+    #ambitions [hidden] { display: none; }
+    .ambition-upload { position: relative; box-sizing: border-box; text-align: center; }
+    #ambition-status { margin: 0 12px 12px; }
   </style>
 </head>
 <body>
@@ -34,6 +48,29 @@
     <button id="photo-tool-close" type="button">閉じる</button>
   </dialog>
 
+  <dialog id="ambitions" aria-labelledby="ambition-title">
+    <header class="ambition-header">
+      <h1 id="ambition-title">意気込み＆順位予想</h1>
+      <button id="ambition-back" type="button">‹ 一覧</button>
+      <button id="ambition-save" type="button">画像を保存</button>
+    </header>
+    <div id="ambition-cards"></div>
+    <p id="ambition-status" role="status"></p>
+    <template id="ambition-card-template">
+      <section class="ambition-card">
+        <label class="ambition-person">
+          <img class="ambition-avatar" alt="" hidden>
+          <span class="ambition-name">提出者を選ぶ</span>
+          <select aria-label="提出者を選ぶ"></select>
+        </label>
+        <img class="ambition-picture" alt="添付画像" hidden>
+        <label class="ambition-upload">
+          <span>画像を選ぶ</span>
+          <input type="file" accept="image/*" aria-label="添付画像を選ぶ">
+        </label>
+      </section>
+    </template>
+  </dialog>
   <script src="Build/Web.loader.js"></script>
   <script>
     const status = document.getElementById("status");
@@ -78,6 +115,115 @@
       downloadUrl = null;
     });
 
+    const ambitionsDialog = document.getElementById("ambitions");
+    const ambitionCards = document.getElementById("ambition-cards");
+    const ambitionStatus = document.getElementById("ambition-status");
+    const ambitionSave = document.getElementById("ambition-save");
+    const ambitionTemplate = document.getElementById("ambition-card-template");
+
+    const ambitionBack = document.getElementById("ambition-back");
+    ambitionBack.addEventListener("click", () => ambitionsDialog.close());
+    ambitionsDialog.addEventListener("cancel", event => {
+      if (ambitionBack.disabled) event.preventDefault();
+    });
+
+    window.showTestAdminAmbitions = roster => {
+      if (ambitionsDialog.open) return;
+      const key = "test-admin-ambitions:" + roster.scope;
+      const people = new Map(roster.people.map(person => [person.id, person]));
+      const slots = [{}, {}];
+      try {
+        const saved = JSON.parse(localStorage.getItem(key));
+        if (Array.isArray(saved) && saved.length === 2)
+          slots.forEach((slot, index) => Object.assign(slot, saved[index]));
+      } catch {}
+      let loading = 0;
+      ambitionSave.disabled = false;
+      ambitionStatus.textContent = "";
+      ambitionCards.replaceChildren();
+
+      function persist() {
+        try {
+          localStorage.setItem(key, JSON.stringify(slots));
+          ambitionStatus.textContent = "";
+        } catch {
+          ambitionStatus.textContent = "このブラウザーに入力を記録できませんでした。表示中の内容は画像として保存できます。";
+        }
+      }
+
+      slots.forEach((slot, index) => {
+        const card = ambitionTemplate.content.cloneNode(true);
+        const select = card.querySelector("select");
+        const name = card.querySelector(".ambition-name");
+        const avatar = card.querySelector(".ambition-avatar");
+        const picture = card.querySelector(".ambition-picture");
+        const input = card.querySelector("input");
+        const uploadLabel = card.querySelector(".ambition-upload span");
+        select.setAttribute("aria-label", `${index + 1}枠目の提出者を選ぶ`);
+        input.setAttribute("aria-label", `${index + 1}枠目の添付画像を選ぶ`);
+        select.add(new Option("提出者を選ぶ", ""));
+        for (const person of people.values()) select.add(new Option(person.name, person.id));
+        select.value = people.has(slot.id) ? slot.id : "";
+        select.disabled = !people.size;
+
+        function renderPerson() {
+          const person = people.get(slot.id);
+          name.textContent = person?.name || (people.size ? "提出者を選ぶ" : "提出者がいません");
+          avatar.hidden = !person?.icon;
+          if (person?.icon) avatar.src = person.icon;
+          else avatar.removeAttribute("src");
+        }
+
+        function renderPicture() {
+          picture.hidden = !slot.photo;
+          if (slot.photo) picture.src = slot.photo;
+          uploadLabel.textContent = slot.photo ? "画像を変更" : "画像を選ぶ";
+        }
+
+        select.addEventListener("change", () => {
+          slot.id = select.value;
+          renderPerson();
+          persist();
+        });
+        input.addEventListener("change", async () => {
+          if (!input.files.length) return;
+          loading++;
+          input.disabled = ambitionSave.disabled = ambitionBack.disabled = true;
+          try {
+            const image = await prepareReplacement(input.files[0], 1280, 0.86);
+            slot.photo = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.onerror = reject;
+              reader.readAsDataURL(image);
+            });
+            renderPicture();
+            persist();
+          } catch {
+            ambitionStatus.textContent = "画像を読み込めませんでした。JPEGまたはPNG画像でお試しください。";
+          } finally {
+            input.value = "";
+            input.disabled = false;
+            ambitionSave.disabled = ambitionBack.disabled = --loading > 0;
+          }
+        });
+
+        renderPerson();
+        renderPicture();
+        ambitionCards.append(card);
+      });
+
+      ambitionSave.onclick = () => window.openTestAdminPhotoTool({
+        title: "意気込み＆順位予想",
+        filename: "ambitions.png",
+        ambitions: slots.map(slot => ({
+          name: people.get(slot.id)?.name,
+          icon: people.get(slot.id)?.icon,
+          photo: slot.photo
+        }))
+      });
+      ambitionsDialog.showModal();
+    };
     async function loadExportImage(url) {
       if (!url) return null;
       const image = new Image();
@@ -97,6 +243,11 @@
       let photo = null;
       let noticeIcon = null;
       const isNotice = Boolean(request.info);
+      const ambitionMedia = await Promise.all((request.ambitions || []).map(async slot => ({
+        ...slot,
+        avatar: await loadExportImage(slot.icon).catch(() => null),
+        picture: await loadExportImage(slot.photo)
+      })));
       const rows = request.rows || [];
       const icons = isNotice ? [] : await Promise.all(rows.map(row =>
         loadExportImage(row.icon).catch(() => null)));
@@ -150,7 +301,16 @@
       block(0, 0, width, 166, "#123b34");
       text(request.title, width / 2, 83, 76, {align:"center", weight:700, color:"#ffffff"});
 
-      if (!isNotice) {
+      if (request.ambitions) {
+        ambitionMedia.forEach((slot, index) => {
+          const top = 205 + index * 840;
+          block(margin, top, contentWidth, 805, "#ffffff");
+          if (slot.avatar) avatar(slot.avatar, margin + 32, top + 22, 116);
+          text(slot.name || "？", margin + (slot.avatar ? 174 : 32), top + 80, 67, {weight:700, max:contentWidth - 206});
+          if (slot.picture) contain(slot.picture, margin + 32, top + 158, contentWidth - 64, 615);
+          else text("？", width / 2, top + 466, 135, {align:"center", weight:700});
+        });
+      } else if (!isNotice) {
         if (!rows.length) text(request.message, width / 2, 920, 48, {align:"center"});
         rows.forEach((row, index) => {
           const top = 218 + index * 330;
@@ -230,15 +390,15 @@
       photoMessage.textContent = photoFile.files.length ? photoFile.files[0].name : "この端末から画像を選んでください。";
     });
 
-    async function prepareReplacement(file) {
+    async function prepareReplacement(file, size = 2000, quality = 0.92) {
       const url = URL.createObjectURL(file);
       try {
         const image = new Image();
         image.src = url;
         await image.decode();
-        if (image.width <= 2000 && image.height <= 2000 && file.size <= 6 * 1024 * 1024 &&
+        if (size === 2000 && image.width <= size && image.height <= size && file.size <= 6 * 1024 * 1024 &&
             ["image/jpeg", "image/png"].includes(file.type)) return file;
-        const scale = Math.min(1, 2000 / Math.max(image.width, image.height));
+        const scale = Math.min(1, size / Math.max(image.width, image.height));
         const converted = document.createElement("canvas");
         converted.width = Math.max(1, Math.round(image.width * scale));
         converted.height = Math.max(1, Math.round(image.height * scale));
@@ -247,7 +407,7 @@
         context.fillRect(0, 0, converted.width, converted.height);
         context.drawImage(image, 0, 0, converted.width, converted.height);
         return await new Promise((resolve, reject) => converted.toBlob(
-          blob => blob ? resolve(blob) : reject(new Error("Image encode failed")), "image/jpeg", 0.92));
+          blob => blob ? resolve(blob) : reject(new Error("Image encode failed")), "image/jpeg", quality));
       } finally {
         URL.revokeObjectURL(url);
       }
