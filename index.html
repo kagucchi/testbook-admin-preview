@@ -78,11 +78,118 @@
       downloadUrl = null;
     });
 
+    async function loadExportImage(url) {
+      if (!url) return null;
+      const image = new Image();
+      image.crossOrigin = "anonymous";
+      image.src = url;
+      await image.decode();
+      return image;
+    }
+
+    async function drawExport(request) {
+      const output = document.createElement("canvas");
+      const context = output.getContext("2d");
+      const width = 1080;
+      const margin = 56;
+      const contentWidth = width - margin * 2;
+      let lines = [];
+      let photo = null;
+      let noticeIcon = null;
+      const isNotice = Boolean(request.info);
+      const rows = request.rows || [];
+      const icons = isNotice ? [] : await Promise.all(rows.map(row =>
+        loadExportImage(row.icon).catch(() => null)));
+      const font = (size, weight = 500) => context.font = `${weight} ${size}px system-ui, sans-serif`;
+      if (isNotice) {
+        [photo, noticeIcon] = await Promise.all([
+          loadExportImage(request.photo),
+          loadExportImage(request.icon).catch(() => null)
+        ]);
+        font(49);
+        for (const paragraph of request.question.split(/\r?\n/)) {
+          let line = "";
+          for (const character of paragraph) {
+            if (line && context.measureText(line + character).width > contentWidth - 64) {
+              lines.push(line);
+              line = "";
+            }
+            line += character;
+          }
+          lines.push(line);
+        }
+      }
+
+      const mediaTop = 292 + lines.length * 70;
+      const photoHeight = photo ? Math.min(1800, Math.round((contentWidth - 64) * photo.height / photo.width)) : 0;
+      output.width = width;
+      output.height = isNotice ? Math.max(1920, mediaTop + 250 + photoHeight) : 1920;
+
+      function block(x, y, w, h, color) {
+        context.fillStyle = color;
+        context.fillRect(x, y, w, h);
+      }
+      function text(value, x, y, size, {align = "left", weight = 500, color = "#163d36", max = contentWidth} = {}) {
+        font(size, weight);
+        context.fillStyle = color;
+        context.textAlign = align;
+        context.textBaseline = "middle";
+        context.fillText(value || "", x, y, max);
+      }
+      function contain(image, x, y, w, h) {
+        const ratio = Math.min(w / image.width, h / image.height);
+        const fitWidth = image.width * ratio;
+        const fitHeight = image.height * ratio;
+        context.drawImage(image, x + (w - fitWidth) / 2, y + (h - fitHeight) / 2, fitWidth, fitHeight);
+      }
+      function avatar(image, x, y, size) {
+        block(x, y, size, size, "#dcece5");
+        if (image) contain(image, x, y, size, size);
+      }
+      block(0, 0, width, output.height, "#eff5f2");
+      block(0, 0, width, 166, "#123b34");
+      text(request.title, width / 2, 83, 76, {align:"center", weight:700, color:"#ffffff"});
+
+      if (!isNotice) {
+        if (!rows.length) text(request.message, width / 2, 920, 48, {align:"center"});
+        rows.forEach((row, index) => {
+          const top = 218 + index * 330;
+          const mid = top + 146;
+          block(margin, top, contentWidth, 292, index % 2 ? "#e3eee9" : "#ffffff");
+          text(row.rank, 158, mid, 64, {align:"center", weight:700, max:144});
+          if (row.hidden) {
+            text("？", width / 2, mid, 112, {align:"center", weight:700});
+            return;
+          }
+          avatar(icons[index], 242, mid - 80, 160);
+          text(row.name, 438, mid, 70, {weight:700, max:348});
+          text(row.score, 986, mid, 67, {align:"right", weight:700, max:180});
+        });
+      } else {
+        text(request.info, margin + 30, 217, 49, {weight:700, max:contentWidth - 60});
+        block(margin, 264, contentWidth, lines.length * 70 + 24, "#ffffff");
+        lines.forEach((line, index) => text(line, margin + 32, 316 + index * 70, 49));
+        const cardHeight = output.height - mediaTop - margin;
+        block(margin, mediaTop, contentWidth, cardHeight, "#ffffff");
+        if (photo) {
+          avatar(noticeIcon, margin + 32, mediaTop + 32, 116);
+          text(request.name, margin + 178, mediaTop + 90, 62, {weight:700, max:560});
+          const symbol = {correct:"○", partial:"△", incorrect:"✓"}[request.mark];
+          if (symbol) text(symbol, width - margin - 100, mediaTop + 90, 112, {align:"center", color:"#ce3038", weight:700});
+          contain(photo, margin + 32, mediaTop + 170, contentWidth - 64, cardHeight - 202);
+        } else {
+          text("？", width / 2, mediaTop + cardHeight / 2, 240, {align:"center", weight:700});
+        }
+      }
+
+      return await new Promise((resolve, reject) => output.toBlob(
+        blob => blob ? resolve(blob) : reject(new Error("PNG encoding failed")), "image/png"));
+    }
     window.openTestAdminPhotoTool = async request => {
       if (photoDialog.open) return;
       photoOperation = request;
       photoTitle.textContent = request.replace ? "画像を差し替え" : "画像を保存";
-      photoMessage.textContent = request.replace ? "この端末から画像を選んでください。" : "画像を読み込んでいます…";
+      photoMessage.textContent = request.replace ? "この端末から画像を選んでください。" : request.title ? "縦長の画像を作成しています…" : "画像を読み込んでいます…";
       photoFile.hidden = photoReplace.hidden = !request.replace;
       photoReplace.disabled = true;
       photoDownload.hidden = photoShare.hidden = true;
@@ -90,9 +197,13 @@
       if (request.replace) return;
 
       try {
-        const response = await fetch(request.url, { cache: "no-store" });
-        if (!response.ok) throw new Error("Image unavailable");
-        const blob = await response.blob();
+        let blob;
+        if (request.title) blob = await drawExport(request);
+        else {
+          const response = await fetch(request.url, { cache: "no-store" });
+          if (!response.ok) throw new Error("Image unavailable");
+          blob = await response.blob();
+        }
         if (photoOperation !== request) return;
         downloadUrl = URL.createObjectURL(blob);
         photoDownload.href = downloadUrl;
@@ -102,7 +213,7 @@
         photoShare.hidden = !navigator.canShare?.({ files: [preparedImage] });
         photoMessage.textContent = "保存先は端末のダウンロード、または共有メニューから選べます。";
       } catch {
-        if (photoOperation === request) photoMessage.textContent = "画像を読み込めませんでした。";
+        if (photoOperation === request) photoMessage.textContent = request.title ? "画像を作成できませんでした。もう一度お試しください。" : "画像を読み込めませんでした。";
       }
     };
 
