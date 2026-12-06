@@ -356,7 +356,12 @@
         const height = 300 + body.length * 62 + (slot.picture ? 570 : 0);
         return {slot, body, height};
       });
-      const ambitionHeight = 205 + ambitionLayouts.reduce((sum, card) => sum + card.height + 35, 0);
+      const ambitionTop = 205;
+      const ambitionBottom = 40;
+      const ambitionGap = 35;
+      const ambitionHeight = ambitionTop + ambitionBottom
+        + ambitionLayouts.reduce((sum, card) => sum + card.height, 0)
+        + Math.max(0, ambitionLayouts.length - 1) * ambitionGap;
       const mediaTop = 292 + lines.length * 70;
       const photoHeight = photo ? Math.min(1800, Math.round((contentWidth - 64) * photo.height / photo.width)) : 0;
       const height = Math.max(1920, isNotice ? mediaTop + 250 + photoHeight : ambitionHeight);
@@ -392,7 +397,8 @@
       text(request.title, width / 2, 83, 76, {align:"center", weight:700, color:"#ffffff"});
 
       if (request.ambitions) {
-        let top = 205;
+        const extraGap = (height - ambitionHeight) / (ambitionLayouts.length + 1);
+        let top = ambitionTop + extraGap;
         for (const {slot, body, height} of ambitionLayouts) {
           block(margin, top, contentWidth, height, "#ffffff");
           if (slot.avatar) avatar(slot.avatar, margin + 32, top + 22, 116);
@@ -401,7 +407,7 @@
           text("意気込み", margin + 32, top + 251, 45, {weight:700});
           body.forEach((line, index) => text(line, margin + 32, top + 310 + index * 62, 45));
           if (slot.picture) contain(slot.picture, margin + 32, top + 300 + body.length * 62, contentWidth - 64, 535);
-          top += height + 35;
+          top += height + ambitionGap + extraGap;
         }
       } else if (!isNotice) {
         if (!rows.length) text(request.message, width / 2, 920, 48, {align:"center"});
