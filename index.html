@@ -487,7 +487,9 @@
     const cropPanel = document.getElementById("photo-tool-crop");
     const cropPreview = document.getElementById("photo-tool-crop-preview");
     const cropSelection = document.getElementById("photo-tool-crop-selection");
-    const answerCropRatio = 410 / 151;
+    const answerCropWidth = 16;
+    const answerCropHeight = 9;
+    const answerCropRatio = answerCropWidth / answerCropHeight;
     let cropImage;
     let cropFrame;
     let cropDrag;
@@ -517,7 +519,7 @@
         const y = sy === 1 ? start.y : start.y + start.height;
         const ratio = answerCropRatio;
         const limit = Math.min(sx === 1 ? naturalWidth - x : x, (sy === 1 ? naturalHeight - y : y) * ratio);
-        const handleWidth = 24 * ratio * naturalWidth / cropPreview.getBoundingClientRect().width;
+        const handleWidth = Math.max(24, 24 * ratio) * naturalWidth / cropPreview.getBoundingClientRect().width;
         const minimum = Math.min(limit, start.width, Math.max(maximumCropWidth() * 0.12, handleWidth));
         const width = Math.max(minimum, Math.min(limit, start.width + (dx * sx + dy * sy / ratio) / (1 + 1 / (ratio * ratio))));
         const height = width / ratio;
@@ -590,10 +592,10 @@
 
     async function encodeAnswerCrop() {
       const {x, y, width, height} = cropFrame;
-      const scale = Math.max(1, Math.min(4, Math.round(width / 410)));
+      const scale = Math.max(1, Math.min(Math.floor(2000 / Math.max(answerCropWidth, answerCropHeight)), Math.round(width / answerCropWidth)));
       const result = document.createElement("canvas");
-      result.width = 410 * scale;
-      result.height = 151 * scale;
+      result.width = answerCropWidth * scale;
+      result.height = answerCropHeight * scale;
       const context = result.getContext("2d");
       context.imageSmoothingQuality = "high";
       context.drawImage(cropImage, x, y, width, height, 0, 0, result.width, result.height);
