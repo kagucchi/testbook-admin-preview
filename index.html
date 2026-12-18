@@ -316,6 +316,7 @@
       let lines = [];
       let photo = null;
       let noticeIcon = null;
+      let figure = null;
       const isNotice = Boolean(request.info);
       const ambitionMedia = await Promise.all((request.ambitions || []).map(async slot => ({
         ...slot,
@@ -327,9 +328,10 @@
         loadExportImage(row.icon).catch(() => null)));
       const font = (size, weight = 500) => context.font = `${weight} ${size}px system-ui, sans-serif`;
       if (isNotice) {
-        [photo, noticeIcon] = await Promise.all([
+        [photo, noticeIcon, figure] = await Promise.all([
           loadExportImage(request.photo),
-          loadExportImage(request.icon).catch(() => null)
+          loadExportImage(request.icon).catch(() => null),
+          loadExportImage(request.figure)
         ]);
         lines = wrap(request.question, 49);
       }
@@ -362,7 +364,9 @@
       const ambitionHeight = ambitionTop + ambitionBottom
         + ambitionLayouts.reduce((sum, card) => sum + card.height, 0)
         + Math.max(0, ambitionLayouts.length - 1) * ambitionGap;
-      const mediaTop = 292 + lines.length * 70;
+      const figureTop = 292 + lines.length * 70;
+      const figureHeight = figure ? Math.min(760, Math.round((contentWidth - 64) * figure.height / figure.width)) : 0;
+      const mediaTop = figureTop + (figure ? figureHeight + 44 : 0);
       const photoHeight = photo ? Math.min(1800, Math.round((contentWidth - 64) * photo.height / photo.width)) : 0;
       const height = Math.max(1920, isNotice ? mediaTop + 250 + photoHeight : ambitionHeight);
       const scale = Math.min(1, 8192 / height);
@@ -428,6 +432,10 @@
         text(request.info, margin + 30, 217, 49, {weight:700, max:contentWidth - 60});
         block(margin, 264, contentWidth, lines.length * 70 + 24, "#ffffff");
         lines.forEach((line, index) => text(line, margin + 32, 316 + index * 70, 49));
+        if (figure) {
+          block(margin, figureTop, contentWidth, figureHeight + 32, "#ffffff");
+          contain(figure, margin + 32, figureTop + 16, contentWidth - 64, figureHeight);
+        }
         const cardHeight = height - mediaTop - margin;
         block(margin, mediaTop, contentWidth, cardHeight, "#ffffff");
         if (photo) {
